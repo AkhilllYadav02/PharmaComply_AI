@@ -1,0 +1,188 @@
+.complaint-form-container {
+  padding: 0 32px 32px;
+  display: flex;
+  flex-direction: column;
+  min-height: 100%;
+}
+
+.cf-header {
+  position: sticky;
+  top: 0;
+  z-index: 10;
+  background-color: var(--bg-color);
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  padding: 24px 0;
+  margin-bottom: 24px;
+  border-bottom: 1px solid var(--border-color);
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.04);
+}
+
+.cf-title {
+  font-size: 24px;
+  font-weight: 600;
+  color: var(--text-primary);
+  margin-bottom: 4px;
+}
+
+.cf-subtitle {
+  font-size: 14px;
+  color: var(--text-secondary);
+}
+
+.cf-status-badge {
+  background-color: #fff9e6;
+  color: #d97706;
+  border: 1px solid #fde68a;
+  padding: 6px 12px;
+  border-radius: 4px;
+  font-size: 13px;
+  font-weight: 500;
+}
+
+.cf-section {
+  margin-bottom: 32px;
+}
+
+.cf-section-title {
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--text-secondary);
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+  margin-bottom: 16px;
+}
+
+.cf-grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 16px 24px;
+}
+
+.cf-form-group {
+  display: flex;
+  flex-direction: column;
+}
+
+.cf-form-group label {
+  font-size: 13px;
+  font-weight: 500;
+  color: var(--text-primary);
+  margin-bottom: 6px;
+}
+
+.cf-form-group input,
+.cf-form-group select,
+.cf-form-group textarea {
+  padding: 10px 12px;
+  border: 1px solid var(--border-color);
+  border-radius: 6px;
+  font-size: 14px;
+  background-color: #f8fafc;
+  color: var(--text-muted);
+  width: 100%;
+  transition: all 0.2s;
+}
+
+.cf-form-group input:disabled,
+.cf-form-group select:disabled,
+.cf-form-group textarea:disabled {
+  opacity: 0.8;
+  cursor: not-allowed;
+}
+
+.cf-input-icon {
+  position: relative;
+  display: flex;
+  align-items: center;
+}
+
+.cf-input-icon input {
+  padding-right: 36px;
+}
+
+.cf-input-icon .icon {
+  position: absolute;
+  right: 12px;
+  color: var(--text-muted);
+  font-size: 14px;
+}
+
+.cf-input-addon {
+  display: flex;
+  align-items: stretch;
+}
+
+.cf-input-addon input {
+  border-top-right-radius: 0;
+  border-bottom-right-radius: 0;
+  border-right: none;
+}
+
+.cf-input-addon .addon {
+  display: flex;
+  align-items: center;
+  padding: 0 12px;
+  background-color: #fff;
+  border: 1px solid var(--border-color);
+  border-top-right-radius: 6px;
+  border-bottom-right-radius: 6px;
+  font-size: 14px;
+  color: var(--text-secondary);
+}
+
+.mt-16 {
+  margin-top: 16px;
+}
+
+.cf-actions {
+  margin-top: auto;
+  padding-top: 24px;
+  border-top: 1px solid var(--border-color);
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+}
+
+.cf-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  padding: 10px 16px;
+  border-radius: 6px;
+  font-size: 14px;
+  font-weight: 500;
+  cursor: pointer;
+  transition: all 0.2s;
+}
+
+.cf-btn-outline {
+  background-color: transparent;
+  border: 1px solid var(--border-color);
+  color: var(--text-primary);
+}
+
+.cf-btn-outline:hover {
+  background-color: #f1f5f9;
+}
+
+.cf-btn-primary {
+  background-color: var(--primary-color);
+  border: 1px solid var(--primary-color);
+  color: white;
+}
+
+.cf-btn-primary:hover {
+  background-color: var(--primary-hover);
+}
+
+/* Amber highlight for fields the AI could not extract */
+.cf-input-missing,
+.cf-form-group .cf-input-missing {
+  border-color: #d69e2e !important;
+  background-color: #fffbeb !important;
+  box-shadow: 0 0 0 2px rgba(214, 158, 46, 0.18);
+}
+

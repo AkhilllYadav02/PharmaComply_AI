@@ -1,0 +1,58 @@
+:root {
+  --primary-color: #2b6cb0;
+  --primary-hover: #1e4e8c;
+  --secondary-color: #f7fafc;
+  --text-primary: #1a202c;
+  --text-secondary: #718096;
+  --text-muted: #a0aec0;
+  --border-color: #e2e8f0;
+  --bg-color: #ffffff;
+  --bg-sidebar: #f8fafc;
+  --success-color: #48bb78;
+  --success-bg: #f0fff4;
+  --warning-color: #ed8936;
+  --error-color: #f56565;
+  --font-family: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif;
+  --radius: 8px;
+  --shadow-sm: 0 1px 2px 0 rgba(0, 0, 0, 0.05);
+  --shadow: 0 4px 6px -1px rgba(0, 0, 0, 0.1), 0 2px 4px -1px rgba(0, 0, 0, 0.06);
+}
+
+* {
+  box-sizing: border-box;
+  margin: 0;
+  padding: 0;
+}
+
+body {
+  font-family: var(--font-family);
+  background-color: var(--secondary-color);
+  color: var(--text-primary);
+  line-height: 1.5;
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+}
+
+input, button, textarea, select {
+  font-family: inherit;
+}
+
+a {
+  color: var(--primary-color);
+  text-decoration: none;
+}
+
+a:hover {
+  text-decoration: underline;
+}
+
+/* ── Hide scrollbars everywhere while keeping scroll behaviour ── */
+* {
+  scrollbar-width: none;       /* Firefox */
+  -ms-overflow-style: none;    /* IE / Edge (legacy) */
+}
+
+*::-webkit-scrollbar {
+  display: none;               /* Chrome, Safari, Opera */
+}
+
