@@ -4,8 +4,20 @@ import { ComplaintForm } from './components/ComplaintForm';
 import { AIAssistant } from './components/AIAssistant';
 import { Header } from './components/Header';
 import { Dashboard } from './components/Dashboard';
+import { Login } from './components/Login';
+import { Inbox } from './components/Inbox';
 
 function App() {
+  const isAuthenticated = Boolean(localStorage.getItem('pharmacomply_token'));
+  if (!isAuthenticated) {
+    return (
+      <Router>
+        <Routes>
+          <Route path="*" element={<Login />} />
+        </Routes>
+      </Router>
+    );
+  }
   return (
     <Router>
       <Header />
@@ -20,6 +32,7 @@ function App() {
           } 
         />
         <Route path="/dashboard" element={<Dashboard />} />
+        <Route path="/inbox" element={<Inbox />} />
       </Routes>
     </Router>
   );

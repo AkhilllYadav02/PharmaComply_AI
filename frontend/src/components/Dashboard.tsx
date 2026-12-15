@@ -21,7 +21,10 @@ export const Dashboard = () => {
 
   const fetchComplaints = async () => {
     try {
-      const res = await fetch('http://localhost:8000/api/complaints');
+      const token = localStorage.getItem('pharmacomply_token');
+      const res = await fetch('http://localhost:8000/api/complaints', {
+        headers: token ? { Authorization: `Bearer ${token}` } : {},
+      });
       if (res.ok) {
         const data = await res.json();
         setComplaints(data);

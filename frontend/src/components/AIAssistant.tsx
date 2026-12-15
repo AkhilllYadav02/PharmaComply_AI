@@ -573,8 +573,8 @@ export const AIAssistant: React.FC = () => {
               {assistant.uploadStatus === 'analyzing'
                 ? 'Analyzing document content and extracting key details...'
                 : assistant.uploadStatus === 'complete'
-                ? 'Extraction complete.'
-                : 'Extraction failed. Please try again.'}
+                  ? 'Extraction complete.'
+                  : 'Extraction failed. Please try again.'}
             </p>
             {assistant.uploadStatus === 'analyzing' && (
               <p className="ai-progress-substatus">Please wait, this may take a few moments.</p>

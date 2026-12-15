@@ -43,6 +43,8 @@ h11==0.16.0
 
 # ── Utilities ─────────────────────────────────────────────────────────────────
 python-dotenv==1.2.2
+cryptography==46.0.3
+alembic==1.17.2
 PyYAML==6.0.3
 tenacity==9.1.4
 typing_extensions==4.16.0

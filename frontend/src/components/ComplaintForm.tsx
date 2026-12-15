@@ -25,9 +25,13 @@ export const ComplaintForm = () => {
 
   const handleSave = async () => {
     try {
+      const token = localStorage.getItem('pharmacomply_token');
       const response = await fetch('http://localhost:8000/api/complaints', {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers: {
+          'Content-Type': 'application/json',
+          ...(token ? { Authorization: `Bearer ${token}` } : {}),
+        },
         body: JSON.stringify(form)
       });
       if (response.ok) {
@@ -211,7 +215,7 @@ export const ComplaintForm = () => {
             <select
               disabled={disabled}
               value={form.severity || ''}
-              onChange={() => {}}
+              onChange={() => { }}
               className={missingClass('severity')}
             >
               <option value="">{placeholder}</option>
@@ -223,7 +227,7 @@ export const ComplaintForm = () => {
             <select
               disabled={disabled}
               value={form.priority || ''}
-              onChange={() => {}}
+              onChange={() => { }}
               className={missingClass('priority')}
             >
               <option value="">{placeholder}</option>

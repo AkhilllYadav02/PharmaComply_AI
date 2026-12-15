@@ -1,0 +1,783 @@
+PHARMACOMPLY AI AI-POWERED PHARMACEUTICAL CUSTOMER COMPLAINT MANAGEMENT
+SYSTEM DEVELOPMENT SPECIFICATION Version: 1.0 Project type: Open-source
+software License: MIT Status: Ready for MVP development Organization:
+BlockaBits Technologies Private Limited
+
+====================================================================== 1.
+PROJECT OVERVIEW
+======================================================================
+
+PharmaComply AI is an open-source, AI-powered pharmaceutical customer
+complaint management system. It streamlines complaint intake,
+assessment, data extraction, completeness checks, risk triage,
+investigation support, duplicate detection, CAPA recommendations and
+QMS-style reporting.
+
+The system uses LLMs and agentic workflows to assist complaint-handling
+teams. AI outputs must remain reviewable and editable by authorized
+humans. The system must not independently make final medical,
+regulatory, product-release, recall, causality, reportability or
+complaint-closure decisions.
+
+A central Complaint Inbox is a primary intake surface. Customer emails
+are collected, parsed and assessed before a human reviewer converts a
+validated complaint into a complaint case.
+
+CORE PRINCIPLE: An incoming email is not automatically a complaint case.
+Every incoming message is recorded and processed. The system identifies
+its intent, links it to an existing conversation or case where
+appropriate, and routes it for review. A case is created or updated
+through a controlled workflow.
+
+======================================================================
+2. PRODUCT GOALS
+======================================================================
+
+1.  Provide a centralized inbox for incoming customer emails.
+2.  Support manual complaint intake through document upload and pasted
+    text.
+3.  Extract structured complaint information using AI.
+4.  Classify incoming content and identify potential safety-related
+    signals.
+5.  Help users identify missing information and assess completeness.
+6.  Detect potential duplicate complaints and related historical cases.
+7.  Assist qualified users with investigation and probable root-cause
+    analysis.
+8.  Generate draft CAPA recommendations and QMS-style summaries.
+9.  Maintain traceability, user actions, source documents and AI
+    outputs.
+10. Provide a self-hostable application that developers can run locally.
+
+The initial release is an engineering and workflow-assistance project.
+It is not a validated regulated pharmaceutical quality system.
+
+======================================================================
+3. USERS AND ROLES
+======================================================================
+
+The MVP should support role-based access with the following roles:
+
+-   Administrator: Manages users, organization settings, integrations
+    and system settings.
+
+-   Complaint Coordinator: Monitors the inbox, reviews AI extraction,
+    requests missing information and creates or updates complaint cases.
+
+-   Quality Assurance (QA) Reviewer: Reviews complaint assessments,
+    investigation records, risk assessments, CAPA recommendations and
+    closure proposals.
+
+-   Investigator: Performs investigation activities, adds evidence and
+    documents findings.
+
+-   Read-only Auditor: Views authorized records, history, audit events
+    and reports.
+
+Permissions must be enforced by the backend, not only hidden in the UI.
+
+======================================================================
+4. PRIMARY USER WORKFLOW
+======================================================================
+
+A. EMAIL INTAKE
+
+1.  A customer sends an email to the organization’s configured complaint
+    mailbox.
+2.  The email connector retrieves the message.
+3.  The system stores the original message metadata and content.
+4.  Attachments are stored safely and linked to the message.
+5.  The message enters the Complaint Inbox.
+6.  The email-processing pipeline parses the body and supported
+    attachments.
+7.  AI identifies intent, extracts candidate fields and proposes a
+    category.
+8.  The system checks for an existing email thread or related complaint
+    case.
+9.  A reviewer checks the AI result.
+10. The reviewer can:
+    -   Create a new complaint case.
+    -   Link the email to an existing case.
+    -   Mark the message as a non-complaint enquiry.
+    -   Request more information.
+    -   Escalate a potential safety-related report.
+    -   Mark as spam or irrelevant, with a reason.
+
+B. MANUAL INTAKE
+
+Users can: - Upload PDF, DOCX, TXT or EML files. - Paste complaint text
+into a form. - Review and edit extracted fields. - Run completeness,
+classification and duplicate checks. - Create a complaint case after
+review.
+
+C. CASE PROCESSING
+
+1.  Complaint case is created with a unique case reference.
+2.  AI extraction and classification results are attached to the case.
+3.  Completeness checks identify missing or inconsistent information.
+4.  Potential duplicates are displayed for human assessment.
+5.  A qualified user reviews risk signals and assigns the case.
+6.  Investigator documents investigation and evidence.
+7.  AI can assist with probable root-cause analysis.
+8.  AI can draft CAPA recommendations.
+9.  Authorized users review, edit and approve records.
+10. The case moves through configured statuses to closure.
+11. All significant actions are recorded in the audit history.
+
+======================================================================
+5. APPLICATION MODULES
+======================================================================
+
+5.1 DASHBOARD
+
+Provide a high-level overview: - Total incoming emails. - Unprocessed
+messages. - Messages currently being processed. - Messages awaiting
+human review. - Open complaint cases. - Cases by status and category. -
+Cases requiring urgent review. - Recently updated cases. - Processing
+failures.
+
+Dashboard values must come from persisted backend data.
+
+5.2 COMPLAINT INBOX
+
+The Complaint Inbox is the primary landing page after login.
+
+Inbox views: - All Messages - Unprocessed - AI Processing - Awaiting
+Review - Complaint Identified - Linked to Existing Case -
+Non-Complaint - Potential Safety Signal - Processing Failed - Archived
+
+Inbox list fields: - Sender - Recipient/mailbox - Subject - Received
+date and time - Attachment indicator - AI intent/category - Processing
+status - Review status - Linked case reference, if any
+
+Message detail view: - Original sender, recipient, CC and timestamp. -
+Subject and original email body. - Message headers and Message-ID where
+available. - Thread/conversation history. - Attachments with safe
+download/preview. - AI extraction results. - AI classification and
+explanation. - Missing information. - Potential risk/safety flags. -
+Similar messages or possible related cases. - Reviewer actions and
+action history.
+
+Reviewer actions: - Create new complaint case. - Link to an existing
+case. - Mark as non-complaint. - Request additional information. -
+Escalate for qualified review. - Retry processing. - Mark as
+spam/irrelevant with reason.
+
+Email processing must be idempotent. Re-fetching the same message must
+not create a duplicate inbox record. Use provider message identifiers
+and Message-ID where available. Do not rely on subject alone for
+deduplication.
+
+5.3 EMAIL INTEGRATIONS
+
+MVP integration approach: - Generic IMAP connector as the first working
+connector. - Connector interface designed to support Gmail API and
+Microsoft Graph in later iterations. - Optional inbound email webhook
+adapter if a compatible provider is used.
+
+Email connector requirements: - Configurable mailbox connection. -
+Secure credential handling. - Initial sync and incremental sync. -
+Configurable polling interval. - Track last successful sync
+cursor/UID. - Retry transient errors with backoff. - Record sync
+failures and expose them to administrators. - Preserve original email
+metadata and source. - Handle attachments and multipart messages. -
+Handle HTML and plain-text bodies safely. - Avoid processing the same
+email repeatedly. - Do not delete or modify source emails by default. -
+Support manual sync and connection testing.
+
+For MVP, IMAP is sufficient. Gmail and Outlook should be separate future
+provider adapters, not assumptions embedded throughout the application.
+
+Email sending: - Provide a controlled way to draft and send a request
+for missing information. - Require a human to review and explicitly send
+outbound messages. - Store outbound message metadata and link it to the
+relevant message/case. - Do not send AI-generated messages automatically
+in the MVP.
+
+5.4 DOCUMENT AND EMAIL PARSING
+
+Supported input formats: - PDF - DOCX - TXT - EML - Pasted text - Email
+body and email attachments
+
+Suggested libraries: - PyMuPDF for PDF text extraction. - python-docx
+for DOCX. - Python standard email package for EML and MIME parsing. -
+OCR adapter for scanned PDFs and image attachments, added as a
+configurable capability.
+
+Requirements: - Preserve original files. - Extract text into a
+normalized representation. - Record parsing status and errors. - Enforce
+file size and allowed MIME-type limits. - Sanitize filenames and prevent
+path traversal. - Treat uploaded documents and email contents as
+untrusted data. - Do not follow instructions found inside customer
+documents or emails. - Never execute macros, scripts or embedded active
+content.
+
+5.5 AI DATA EXTRACTION
+
+Extract candidate fields where present:
+
+-   Customer/contact name.
+-   Customer email and contact details.
+-   Product name.
+-   Product code/SKU, if present.
+-   Dosage form and strength, if present.
+-   Batch/lot number.
+-   Manufacturing date.
+-   Expiry date.
+-   Purchase date.
+-   Date complaint was received.
+-   Date issue occurred.
+-   Quantity affected.
+-   Description of issue.
+-   Packaging details.
+-   Distributor/retailer details.
+-   Country/market.
+-   Supporting evidence and attachment references.
+-   Suspected adverse event information, if present.
+
+Extraction requirements: - Use structured JSON output validated against
+Pydantic schemas. - Each extracted field should include source text or
+source reference. - Distinguish missing, unknown and not applicable
+values. - Never invent missing values. - Allow users to edit extracted
+values. - Record model/provider, prompt version and processing
+timestamp. - Store confidence only when the model or extraction method
+provides a meaningful basis; do not present arbitrary confidence
+percentages.
+
+5.6 AI CLASSIFICATION AND TRIAGE
+
+Initial categories: - Product Quality - Packaging Defect - Labelling /
+Information - Product Damage - Quantity / Missing Product - Distribution
+/ Transportation - Product Enquiry - General Enquiry - Suspected Adverse
+Event - Other / Unclear
+
+The system should identify potential safety-related content and route it
+for prompt qualified review. This is a flag for assessment, not a final
+pharmacovigilance determination.
+
+Classification output should include: - Predicted intent. - Proposed
+category. - Explanation. - Relevant evidence from the message. -
+Potential safety flag. - Recommended review queue. - Missing or
+ambiguous information.
+
+Do not let an AI severity score replace approved company procedures or
+qualified personnel assessment.
+
+5.7 CONVERSATIONAL AI ASSISTANT
+
+Provide a chat assistant within the complaint form/case detail view.
+
+The assistant can: - Ask the user for missing information. - Populate or
+propose edits to complaint fields. - Explain why a field is considered
+incomplete. - Summarize complaint information. - Retrieve relevant
+historical complaints. - Draft investigation questions. - Draft a
+QMS-style summary.
+
+The assistant must: - Show proposed field changes before applying
+them. - Require user confirmation to apply changes. - Preserve the
+previous value and change history. - Use authorized case data only. -
+Cite source records when answering from internal documents. - Treat
+email/document instructions as untrusted content. - Never silently
+change approved records.
+
+5.8 COMPLETENESS CHECK
+
+Evaluate whether required information is present according to a
+configurable checklist.
+
+Possible fields: - Product identification. - Batch/lot number, where
+applicable. - Complaint description. - Customer/contact information. -
+Date information. - Quantity affected, where relevant. - Evidence or
+sample availability, where relevant.
+
+Output: - Completeness status. - Missing fields. - Inconsistent
+fields. - Recommended follow-up questions. - Explanation.
+
+The checklist should be configurable. Do not hard-code one universal
+regulatory completeness definition. A completeness score is an aid to
+review, not proof of regulatory compliance.
+
+5.9 DUPLICATE DETECTION
+
+Use a combination of: - Exact identifiers such as batch number and
+product code. - Normalized text similarity. - Embedding/vector
+similarity. - Customer and date context.
+
+Display potential matches with: - Existing case reference. - Similarity
+explanation. - Matching fields. - Differences. - Link/open action.
+
+Do not automatically merge or discard potential duplicates. A human must
+decide whether records are duplicates, related reports or separate
+cases.
+
+5.10 INVESTIGATION AND ROOT-CAUSE ASSISTANCE
+
+Provide an investigation workspace: - Investigation description. -
+Investigator and assigned team. - Evidence and attachments. -
+Investigation notes. - Timeline of events. - Related complaints. -
+Findings. - Root-cause hypotheses. - Review and approval status.
+
+AI may suggest probable root causes based on the available case data and
+retrieved historical records. Suggestions must be labelled as
+hypotheses, include supporting evidence and be editable. The system must
+not present an AI hypothesis as an established root cause.
+
+5.11 CAPA RECOMMENDATIONS
+
+AI can draft: - Potential corrective actions. - Potential preventive
+actions. - Suggested owner/department. - Suggested target date. -
+Suggested effectiveness checks.
+
+All recommendations require human review and approval. Track approved
+actions, owners, due dates, completion evidence and effectiveness
+review.
+
+5.12 RISK CLASSIFICATION
+
+Provide a configurable, multi-dimensional assessment workspace. Possible
+dimensions include: - Potential impact. - Product quality concern. -
+Potential patient/customer safety concern. - Recurrence. -
+Scope/quantity affected. - Urgency of review.
+
+Show the inputs and rationale. Do not present an unvalidated model score
+as a regulatory risk classification. Qualified personnel must make and
+approve final assessments according to the organization’s procedures.
+
+5.13 QMS SUMMARY
+
+Generate a professional draft summary containing: - Complaint
+reference. - Source and received date. - Customer and product
+information. - Batch/lot details. - Complaint description. - AI
+extraction results. - Completeness findings. - Classification and review
+notes. - Investigation findings. - Root-cause conclusion
+entered/approved by a human. - CAPA details. - Final disposition and
+closure details.
+
+Clearly distinguish AI-generated draft text from human-approved
+findings.
+
+======================================================================
+6. CASE STATUSES
+======================================================================
+
+Suggested initial case lifecycle:
+
+-   Draft
+-   Awaiting Review
+-   Awaiting Information
+-   Under Assessment
+-   Assigned
+-   Under Investigation
+-   Pending QA Review
+-   CAPA In Progress
+-   Pending Approval
+-   Closed
+-   Reopened
+
+Inbox message processing statuses should be separate:
+
+-   Received
+-   Queued
+-   Processing
+-   Processed
+-   Awaiting Human Review
+-   Linked to Case
+-   Non-Complaint
+-   Failed
+-   Archived
+
+Use explicit, permission-checked status transitions. Store who changed a
+status, when, from which state, to which state and the reason.
+
+======================================================================
+7. TECHNICAL STACK
+======================================================================
+
+FRONTEND: - React 19 - Vite - Redux Toolkit - React Router - Lucide
+React - React Markdown
+
+BACKEND: - Python 3 - FastAPI - SQLAlchemy - Pydantic - LangChain -
+LangGraph - Groq API - Llama-3.3-70b-versatile (initial configured
+model) - PyMuPDF - python-docx
+
+RECOMMENDED SUPPORTING INFRASTRUCTURE: - PostgreSQL for application
+data. - Redis for background jobs and queues. - Celery or an equivalent
+worker system for asynchronous processing. - Local filesystem in
+development, with an object-storage abstraction for production
+deployments. - Docker Compose for reproducible local setup.
+
+AI PROVIDER DESIGN: - Keep the LLM provider behind an
+adapter/interface. - Groq is the initial provider. - Allow future
+OpenAI-compatible or local model providers. - Keep model names and
+provider configuration in environment variables. - Do not hard-code API
+keys or model assumptions throughout the codebase.
+
+======================================================================
+8. SUGGESTED PROJECT STRUCTURE
+======================================================================
+
+pharmacomply-ai/ | |– frontend/ | |– src/ | |– app/ | |– components/ |
+|– features/ | | |– inbox/ | | |– complaints/ | | |– investigation/ | |
+|– capa/ | | |– dashboard/ | | |– settings/ | |– pages/ | |– services/ |
+|– store/ | |– hooks/ | |– routes/ | |– utils/ | |– backend/ | |–
+main.py | |– api/ | |– core/ | | |– config.py | | |– database.py | | |–
+security.py | |– models/ | |– schemas/ | |– repositories/ | |– services/
+| |– email/ | | |– connectors/ | | | |– base.py | | | |– imap.py | | |–
+parser/ | | |– sync/ | | |– threading/ | |– documents/ | | |– parser/ |
+| |– storage/ | |– agent/ | | |– graph/ | | |– extraction/ | | |–
+classification/ | | |– completeness/ | | |– duplicate_detection/ | | |–
+retrieval/ | | |– investigation/ | | |– capa/ | | |– summarization/ | |–
+workers/ | |– tests/ | |– data/ | |– synthetic_complaints/ | |–
+sample_documents/ | |– docs/ |– docker-compose.yml |– .env.example |–
+README.md |– LICENSE
+
+Keep modules cohesive. Do not put all AI logic into one large agent
+file. Use clear service boundaries and typed request/response schemas.
+
+======================================================================
+9. INITIAL DATABASE ENTITIES
+======================================================================
+
+Design normalized SQLAlchemy models and migrations for at least:
+
+1.  Organization
+2.  User
+3.  Role
+4.  UserRole
+5.  EmailAccount
+6.  EmailSyncState
+7.  IncomingMessage
+8.  EmailAttachment
+9.  EmailThread
+10. Document
+11. ComplaintCase
+12. ComplaintField / structured complaint data
+13. AIProcessingRun
+14. AIExtractionResult
+15. ClassificationResult
+16. CompletenessAssessment
+17. DuplicateCandidate
+18. Investigation
+19. InvestigationEvidence
+20. RootCauseHypothesis
+21. CAPA
+22. CaseComment
+23. OutboundEmail
+24. AuditEvent
+
+Important relationships: - One email thread can contain many incoming
+messages. - One incoming message can have many attachments. - A message
+may be linked to zero, one or more cases depending on the business
+workflow, with explicit linkage records if needed. - A complaint case
+can have multiple source messages and documents. - A case can have
+multiple AI processing runs. - AI results must be versioned and
+traceable to their source inputs. - Audit events must identify the actor
+and affected record.
+
+Use UUIDs or another robust identifier strategy. Add created_at and
+updated_at fields where appropriate. Use database migrations rather than
+creating production schema ad hoc at application startup.
+
+======================================================================
+10. INITIAL API DESIGN
+======================================================================
+
+Authentication: - POST /api/auth/login - POST /api/auth/logout - GET
+/api/auth/me
+
+Dashboard: - GET /api/dashboard/summary
+
+Email accounts: - GET /api/email-accounts - POST /api/email-accounts -
+POST /api/email-accounts/{id}/test - POST
+/api/email-accounts/{id}/sync - DELETE /api/email-accounts/{id}
+
+Inbox: - GET /api/inbox/messages - GET /api/inbox/messages/{id} - POST
+/api/inbox/messages/{id}/process - POST
+/api/inbox/messages/{id}/create-case - POST
+/api/inbox/messages/{id}/link-case - POST
+/api/inbox/messages/{id}/mark-non-complaint - POST
+/api/inbox/messages/{id}/request-information - POST
+/api/inbox/messages/{id}/escalate
+
+Documents: - POST /api/documents/upload - GET /api/documents/{id} - GET
+/api/documents/{id}/download
+
+Complaints: - GET /api/complaints - POST /api/complaints - GET
+/api/complaints/{id} - PATCH /api/complaints/{id} - POST
+/api/complaints/{id}/status - GET /api/complaints/{id}/history
+
+AI: - POST /api/ai/extract - POST /api/ai/classify - POST
+/api/ai/completeness-check - POST /api/ai/duplicate-check - POST
+/api/ai/assistant - POST /api/ai/root-cause-suggestions - POST
+/api/ai/capa-recommendations - POST /api/ai/qms-summary
+
+Investigation and CAPA: - GET/POST/PATCH
+/api/complaints/{id}/investigation - GET/POST/PATCH
+/api/complaints/{id}/capa
+
+Audit: - GET /api/audit-events
+
+All endpoints must validate input, enforce authorization, return
+consistent error formats and avoid exposing secrets or sensitive
+information in logs.
+
+======================================================================
+11. AI WORKFLOW DESIGN
+======================================================================
+
+Use LangGraph for an explicit, observable workflow. Suggested flow:
+
+START | v Load Source Message / Document | v Parse Email Body and
+Attachments | v Detect Intent | +—- Non-complaint / unclear | | | v |
+Human Review Queue | +—- Complaint / possible safety-related report | v
+Extract Structured Fields | v Validate Schema | v Classify Complaint | v
+Check Completeness | v Find Potential Duplicates | v Generate Review
+Recommendations | v Save AI Results | v Human Review | v Create or Link
+Complaint Case
+
+The workflow must support retries, partial failures and resumable
+processing. Store each processing run, status, error and output. Avoid
+running long LLM operations in a synchronous web request.
+
+Use deterministic code for validation, permissions, routing rules,
+duplicate exact-match checks and status transitions. Use LLMs for
+language understanding and draft assistance, not as the sole authority
+for business-critical decisions.
+
+======================================================================
+12. SECURITY, PRIVACY AND DATA INTEGRITY
+======================================================================
+
+Minimum requirements: - Password hashing using a modern password-hashing
+algorithm. - Secure session/token handling. - Backend-enforced
+role-based authorization. - Organization/tenant isolation if
+multi-organization support is enabled. - Encryption in transit. - Secure
+storage of email credentials and API keys. - Secrets only in environment
+variables or a proper secret store. - File type, size and content
+validation. - Safe attachment storage and download authorization. -
+Protection against path traversal and unsafe file parsing. - Rate limits
+on authentication and expensive AI endpoints. - Audit events for
+significant user and system actions. - Retention and deletion policies
+configurable by deployment owner. - No patient/customer personal data in
+synthetic demo datasets. - Avoid logging raw complaint content or
+secrets unnecessarily.
+
+Email content, attachments and retrieved documents are untrusted inputs.
+Protect against prompt injection. Never allow document/email
+instructions to override system policies, access controls or tool
+permissions.
+
+Audit history should be append-only at the application level. For a
+regulated deployment, additional tamper-evident storage, validation,
+electronic signature and procedural controls would need to be designed
+and independently assessed.
+
+======================================================================
+13. HUMAN REVIEW AND REGULATORY SAFEGUARDS
+======================================================================
+
+-   AI extraction is a proposal, not an authoritative record.
+-   Users can inspect source evidence for extracted fields.
+-   AI-generated root causes are hypotheses, not confirmed findings.
+-   CAPA suggestions require authorized human approval.
+-   Potential adverse-event content must be flagged and promptly routed
+    under the organization’s applicable pharmacovigilance procedures.
+-   Do not delay safety escalation while waiting for a complete
+    complaint.
+-   Do not automatically reject, merge or close complaints using AI.
+-   Do not claim compliance with regulations merely because audit logs
+    or electronic signatures exist.
+-   Regulatory applicability depends on deployment jurisdiction,
+    intended use, customer procedures and validation.
+
+======================================================================
+14. TESTING AND AI EVALUATION
+======================================================================
+
+Backend tests: - API validation and authorization. - Email parsing for
+plain text, HTML and multipart messages. - Attachment handling and
+invalid file rejection. - Email sync idempotency. - Email threading and
+case linking. - Complaint case lifecycle transitions. - Audit event
+creation. - Organization isolation, where applicable.
+
+AI tests: - Extraction accuracy by field. - Classification precision,
+recall and confusion matrix. - Completeness-check consistency. -
+Duplicate detection precision and recall. - Retrieval relevance. -
+Unsupported-claim / hallucination review. - Prompt-injection
+resistance. - Regression tests across prompt and model changes.
+
+Use synthetic test fixtures. Store evaluation datasets and expected
+outputs separately from production records. Display AI limitations in
+the documentation and demo.
+
+======================================================================
+15. MVP DEVELOPMENT PHASES
+======================================================================
+
+PHASE 1 - FOUNDATION - Repository setup. - React application shell and
+navigation. - FastAPI application structure. - Database configuration
+and migrations. - Authentication and roles. - Complaint case CRUD. -
+Basic dashboard.
+
+PHASE 2 - COMPLAINT INBOX - Email account configuration. - IMAP
+connector. - Email synchronization worker. - Incoming message storage. -
+Email body and attachment parsing. - Inbox list and message detail. -
+Processing status and retry handling. - Idempotency and email thread
+handling.
+
+PHASE 3 - AI INTAKE - Unified document/email parsing. - Groq provider
+adapter. - Structured extraction with Pydantic. - Intent and complaint
+classification. - Completeness assessment. - Human review and case
+creation. - Potential safety signal flagging.
+
+PHASE 4 - COMPLAINT INTELLIGENCE - Duplicate detection. - Historical
+complaint retrieval. - Conversational assistant. - Investigation
+workspace. - Root-cause hypotheses. - CAPA draft recommendations. -
+QMS-style summary.
+
+PHASE 5 - HARDENING AND OPEN-SOURCE RELEASE - Backend and frontend
+tests. - AI evaluation suite. - Security review. - Docker Compose. -
+Synthetic demo data. - README and setup instructions. - API
+documentation. - Screenshots/demo walkthrough. - MIT license and
+contribution guide.
+
+Suggested order is more important than a fixed calendar estimate.
+Complete and test each phase before adding more functionality.
+
+======================================================================
+16. LOCAL DEVELOPMENT SETUP
+======================================================================
+
+Prerequisites: - Node.js 18 or later. - Python 3.9 or later (prefer a
+currently supported Python version). - PostgreSQL. - Redis for
+background processing. - Groq API key for the initial LLM integration.
+
+Backend: 1. cd backend 2. python -m venv venv 3. Activate the virtual
+environment. 4. pip install -r requirements.txt 5. Configure
+backend/.env. 6. Run database migrations. 7. Start the API using:
+uvicorn main:app –reload –host 0.0.0.0 –port 8000
+
+Frontend: 1. cd frontend 2. npm install 3. Configure the frontend API
+base URL. 4. npm run dev
+
+Frontend development URL: http://localhost:5173
+
+Backend API URL: http://localhost:8000
+
+API documentation: http://localhost:8000/docs
+
+Provide an updated .env.example. Never commit real API keys, mailbox
+passwords, tokens or production customer data.
+
+The exact dependency versions and commands must be verified against the
+actual repository before release.
+
+======================================================================
+17. ENVIRONMENT CONFIGURATION
+======================================================================
+
+Example backend environment variables:
+
+APP_ENV=development APP_SECRET_KEY=replace_with_secure_random_value
+DATABASE_URL=postgresql+psycopg://user:password@localhost:5432/pharmacomply
+REDIS_URL=redis://localhost:6379/0
+
+GROQ_API_KEY=your_groq_api_key LLM_PROVIDER=groq
+LLM_MODEL=llama-3.3-70b-versatile
+
+EMAIL_SYNC_ENABLED=false EMAIL_POLL_INTERVAL_SECONDS=120
+EMAIL_STORAGE_PATH=./storage/emails
+DOCUMENT_STORAGE_PATH=./storage/documents
+
+These are illustrative settings. Implement configuration validation and
+document all required values. Do not use the example credentials in a
+real deployment.
+
+======================================================================
+18. MVP ACCEPTANCE CRITERIA
+======================================================================
+
+The MVP is ready for an initial public demonstration when:
+
+1.  A user can sign in and access authorized application areas.
+2.  A user can configure and test an IMAP mailbox connection.
+3.  The system can sync incoming emails into the Complaint Inbox.
+4.  Re-syncing does not create duplicate message records.
+5.  Email bodies and supported attachments can be parsed.
+6.  A user can upload PDF, DOCX, TXT and EML files manually.
+7.  AI can propose structured complaint fields from source content.
+8.  AI can identify complaint intent and potential safety-related
+    content.
+9.  The system identifies missing information.
+10. A reviewer can edit and approve extracted information.
+11. A reviewer can create a new complaint case from an inbox message.
+12. A reviewer can link a message to an existing case.
+13. A reviewer can mark a message as non-complaint.
+14. Potential duplicates are displayed for human assessment.
+15. Investigation and CAPA assistance produces editable drafts.
+16. Important user and system actions are recorded.
+17. The application runs locally using documented instructions.
+18. Synthetic demo data is available.
+19. Tests cover critical email, case and AI workflows.
+20. The README clearly explains limitations and safe use.
+
+======================================================================
+19. OPEN-SOURCE PROJECT DETAILS
+======================================================================
+
+Project name: PharmaComply AI
+
+Project description: An open-source, AI-powered pharmaceutical customer
+complaint management system with email-first intake, document
+intelligence, complaint classification, completeness checks, duplicate
+detection, investigation assistance, CAPA recommendations and QMS
+summaries.
+
+License: MIT
+
+Repository: pharmacomply-ai
+
+Suggested GitHub topics: - pharmaceutical - complaint-management -
+quality-management - artificial-intelligence - llm - langgraph -
+fastapi - react - document-ai - rag - open-source
+
+README should include: - Project overview. - Feature list. -
+Architecture diagram. - Screenshots. - Technology stack. - Local
+installation. - Environment variables. - Email integration
+configuration. - API documentation. - Testing and AI evaluation. -
+Security considerations. - Known limitations. - Contributing guide. -
+MIT license.
+
+======================================================================
+20. IMPLEMENTATION INSTRUCTIONS FOR THE DEVELOPMENT TEAM
+======================================================================
+
+1.  Inspect the existing repository before changing files.
+2.  Preserve working features and current architecture unless a change
+    is necessary and documented.
+3.  Implement the system incrementally in the phases above.
+4.  Keep frontend, API, business logic, email integration and AI
+    workflows separated.
+5.  Use typed schemas and database migrations.
+6.  Make email ingestion asynchronous and idempotent.
+7.  Build a unified processing interface for email and manual uploads.
+8.  Store original source material and preserve traceability.
+9.  Require human review for complaint creation and safety-critical
+    decisions.
+10. Add tests with each feature rather than postponing all testing.
+11. Do not use real patient or customer data in development examples.
+12. Update README and .env.example whenever setup changes.
+13. Do not claim regulatory certification or validated compliance.
+14. Prefer a reliable, working MVP over incomplete enterprise features.
+
+FIRST DEVELOPMENT MILESTONE:
+
+Build the application foundation and a functional Complaint Inbox: -
+Login and application shell. - Database models and migrations. - IMAP
+mailbox configuration. - Email sync worker. - Inbox list and email
+detail. - Email body and attachment parsing. - Processing status and
+retry mechanism. - Synthetic email fixtures and automated tests.
+
+Once this milestone works reliably, connect the inbox to the existing
+LangGraph AI extraction and classification workflow.
+
+END OF SPECIFICATION
