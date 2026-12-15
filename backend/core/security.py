@@ -4,6 +4,7 @@ import secrets
 from datetime import datetime, timedelta, timezone
 import os
 import base64
+import warnings
 
 from fastapi import Depends, Header, HTTPException
 from sqlalchemy.orm import Session
@@ -37,17 +38,38 @@ def hash_token(token: str) -> str:
     return hashlib.sha256(token.encode()).hexdigest()
 
 
+_INSECURE_DEFAULTS = {
+    "",
+    "development-only-secret-change-me",
+    "replace_with_a_long_random_secret",
+}
+
+
+def get_app_secret() -> str:
+    secret = os.getenv("APP_SECRET_KEY", "").strip()
+    app_env = os.getenv("APP_ENV", "development").strip().lower()
+    if secret in _INSECURE_DEFAULTS:
+        if app_env == "production":
+            raise RuntimeError(
+                "APP_SECRET_KEY must be set to a strong, non-default secret when APP_ENV=production."
+            )
+        warnings.warn(
+            "Using development fallback APP_SECRET_KEY. Set a strong APP_SECRET_KEY before deploying.",
+            stacklevel=2,
+        )
+        return "development-only-secret-change-me"
+    return secret
+
+
 def encrypt_secret(value: str) -> str:
     from cryptography.fernet import Fernet
-    secret = os.getenv("APP_SECRET_KEY", "development-only-secret-change-me")
-    key = base64.urlsafe_b64encode(hashlib.sha256(secret.encode()).digest())
+    key = base64.urlsafe_b64encode(hashlib.sha256(get_app_secret().encode()).digest())
     return Fernet(key).encrypt(value.encode()).decode()
 
 
 def decrypt_secret(value: str) -> str:
     from cryptography.fernet import Fernet
-    secret = os.getenv("APP_SECRET_KEY", "development-only-secret-change-me")
-    key = base64.urlsafe_b64encode(hashlib.sha256(secret.encode()).digest())
+    key = base64.urlsafe_b64encode(hashlib.sha256(get_app_secret().encode()).digest())
     return Fernet(key).decrypt(value.encode()).decode()
 
 
@@ -66,8 +88,12 @@ def get_current_user(
     ).first()
     if not user:
         raise HTTPException(status_code=401, detail="Invalid or expired session")
-    if user.session_expires_at and user.session_expires_at <= datetime.now(timezone.utc):
-        raise HTTPException(status_code=401, detail="Invalid or expired session")
+    if user.session_expires_at:
+        expires_at = user.session_expires_at
+        if expires_at.tzinfo is None:
+            expires_at = expires_at.replace(tzinfo=timezone.utc)
+        if expires_at <= datetime.now(timezone.utc):
+            raise HTTPException(status_code=401, detail="Invalid or expired session")
     return user
 
 

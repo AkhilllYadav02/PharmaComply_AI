@@ -5,7 +5,8 @@ import {
   CloudUpload, FileText, Info, Bot, Send, Sparkles,
   AlertTriangle, CheckCircle2, Zap, Search, Copy,
   ClipboardList, FileSearch, ShieldAlert, Loader2,
-  ChevronDown, ChevronUp,
+  ChevronDown, ChevronUp, Clock, Pencil, Shield, Wrench,
+  ClipboardCheck, X,
 } from 'lucide-react';
 import { useSelector, useDispatch } from 'react-redux';
 import type { RootState } from '../store/store';
@@ -14,6 +15,7 @@ import {
   setMissingFields, setBonusResult, setBonusLoading,
 } from '../store/assistantSlice';
 import { updateAll } from '../store/formSlice';
+import { apiFetch } from '../lib/api';
 import './AIAssistant.css';
 
 const MAX_FILE_SIZE_BYTES = 10 * 1024 * 1024; // 10 MB
@@ -36,11 +38,11 @@ const FIELD_LABELS: Record<string, string> = {
 };
 
 const RISK_COLORS: Record<string, string> = {
-  Critical: '#e53e3e',
-  High: '#dd6b20',
-  Medium: '#d69e2e',
-  Low: '#38a169',
-  Unknown: '#718096',
+  Critical: '#cb5b56',
+  High: '#c77b36',
+  Medium: '#b7892b',
+  Low: '#2f8568',
+  Unknown: '#637780',
 };
 
 // ─────────────────────────────────────────────
@@ -51,7 +53,7 @@ function CompletenessResult({ data }: { data: Record<string, unknown> }) {
   const score = data.score as number;
   const fields = data.fields as Record<string, { label: string; filled: boolean; value: string | null }>;
   const assessment = data.assessment as string;
-  const color = score >= 80 ? '#38a169' : score >= 50 ? '#d69e2e' : '#e53e3e';
+  const color = score >= 80 ? '#2f8568' : score >= 50 ? '#c77b36' : '#cb5b56';
 
   return (
     <div className="bonus-result-card">
@@ -98,7 +100,11 @@ function RootCauseResult({ data }: { data: Record<string, unknown> }) {
           <ul>{areas.map((a, i) => <li key={i}>{a}</li>)}</ul>
         </div>
       )}
-      {reg && <p className="bonus-reg-note">📋 {reg}</p>}
+      {reg && (
+        <p className="bonus-reg-note">
+          <ClipboardCheck size={14} /> <span>{reg}</span>
+        </p>
+      )}
     </div>
   );
 }
@@ -149,13 +155,13 @@ function CAPAResult({ data }: { data: Record<string, unknown> }) {
       <div className="bonus-confidence-badge" data-level={priority}>{priority} Priority</div>
       {immediate?.length > 0 && (
         <div className="bonus-section">
-          <h4>⚡ Immediate Actions</h4>
+          <h4 className="bonus-heading-icon"><Zap size={13} /> Immediate Actions</h4>
           <ul>{immediate.map((a, i) => <li key={i}>{a}</li>)}</ul>
         </div>
       )}
       {corrective?.length > 0 && (
         <div className="bonus-section">
-          <h4>🔧 Corrective Actions</h4>
+          <h4 className="bonus-heading-icon"><Wrench size={13} /> Corrective Actions</h4>
           {corrective.map((c, i) => (
             <div key={i} className="bonus-capa-item">
               <p>{c.action}</p>
@@ -166,7 +172,7 @@ function CAPAResult({ data }: { data: Record<string, unknown> }) {
       )}
       {preventive?.length > 0 && (
         <div className="bonus-section">
-          <h4>🛡️ Preventive Actions</h4>
+          <h4 className="bonus-heading-icon"><Shield size={13} /> Preventive Actions</h4>
           {preventive.map((p, i) => (
             <div key={i} className="bonus-capa-item">
               <p>{p.action}</p>
@@ -177,11 +183,15 @@ function CAPAResult({ data }: { data: Record<string, unknown> }) {
       )}
       {checks?.length > 0 && (
         <div className="bonus-section">
-          <h4>✅ Effectiveness Checks</h4>
+          <h4 className="bonus-heading-icon"><CheckCircle2 size={13} /> Effectiveness Checks</h4>
           <ul>{checks.map((c, i) => <li key={i}>{c}</li>)}</ul>
         </div>
       )}
-      {regNote && <p className="bonus-reg-note">📋 {regNote}</p>}
+      {regNote && (
+        <p className="bonus-reg-note">
+          <ClipboardCheck size={14} /> <span>{regNote}</span>
+        </p>
+      )}
     </div>
   );
 }
@@ -246,13 +256,15 @@ function RiskResult({ data }: { data: Record<string, unknown> }) {
             </div>
             <p className="bonus-risk-rationale">{dim?.rationale as string}</p>
             {label === 'Regulatory Impact' && (dim?.reportable as boolean) && (
-              <span className="bonus-reportable-tag">⚠️ Reportable to Authority</span>
+              <span className="bonus-reportable-tag">
+                <AlertTriangle size={11} /> Reportable to Authority
+              </span>
             )}
           </div>
         ))}
       </div>
       <div className="bonus-response-time">
-        🕐 Recommended Response: <strong>{responseTime}</strong>
+        <Clock size={14} /> <span>Recommended Response: <strong>{responseTime}</strong></span>
       </div>
       <p className="bonus-assessment">{rationale}</p>
     </div>
@@ -269,7 +281,12 @@ export const AIAssistant: React.FC = () => {
   const form = useSelector((state: RootState) => state.form);
   const dispatch = useDispatch();
   const [chatInput, setChatInput] = useState('');
+  const [isSending, setIsSending] = useState(false);
   const [copilotOpen, setCopilotOpen] = useState(false);
+  const [pasteOpen, setPasteOpen] = useState(false);
+  const [pasteText, setPasteText] = useState('');
+  const [isDragging, setIsDragging] = useState(false);
+  const [uploadError, setUploadError] = useState('');
   const fileInputRef = useRef<HTMLInputElement>(null);
   const chatBottomRef = useRef<HTMLDivElement>(null);
 
@@ -279,14 +296,18 @@ export const AIAssistant: React.FC = () => {
   }, [assistant.messages]);
 
   const handleUpload = async (fileOrText: File | string) => {
+    setUploadError('');
+
     // Client-side file size guard
     if (fileOrText instanceof File && fileOrText.size > MAX_FILE_SIZE_BYTES) {
-      alert(`File is too large (${(fileOrText.size / (1024 * 1024)).toFixed(1)} MB). Maximum allowed size is 10 MB.`);
+      setUploadError(
+        `File is too large (${(fileOrText.size / (1024 * 1024)).toFixed(1)} MB). Maximum allowed size is 10 MB.`
+      );
       return;
     }
 
     dispatch(setUploadStatus('analyzing'));
-    dispatch(setExtractionProgress(10));
+    dispatch(setExtractionProgress(12));
     dispatch(setMissingFields([]));
 
     const formData = new FormData();
@@ -296,14 +317,14 @@ export const AIAssistant: React.FC = () => {
       formData.append('text', fileOrText);
     }
 
-    let progress = 10;
+    let progress = 12;
     const interval = setInterval(() => {
-      progress = Math.min(progress + 15, 90);
+      progress = Math.min(progress + 14, 90);
       dispatch(setExtractionProgress(progress));
     }, 500);
 
     try {
-      const response = await fetch('http://localhost:8000/api/extract', {
+      const response = await apiFetch('/api/extract', {
         method: 'POST',
         body: formData,
       });
@@ -322,6 +343,8 @@ export const AIAssistant: React.FC = () => {
       dispatch(setUploadStatus('complete'));
       dispatch(updateAll(extracted));
       dispatch(setMissingFields(missingFields ?? []));
+      setPasteOpen(false);
+      setPasteText('');
 
     } catch (error: unknown) {
       clearInterval(interval);
@@ -330,19 +353,20 @@ export const AIAssistant: React.FC = () => {
       dispatch(setUploadStatus('error'));
       dispatch(addMessage({
         sender: 'ai',
-        text: `⚠️ Extraction failed: ${message}. Please try again or paste the text manually.`,
+        text: `Extraction failed: ${message}. Please try again or paste the text manually.`,
       }));
     }
   };
 
   const handleSendMessage = async () => {
-    if (!chatInput.trim()) return;
+    if (!chatInput.trim() || isSending) return;
     const userMsg = chatInput;
     dispatch(addMessage({ sender: 'user', text: userMsg }));
     setChatInput('');
+    setIsSending(true);
 
     try {
-      const response = await fetch('http://localhost:8000/api/chat', {
+      const response = await apiFetch('/api/chat', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
@@ -367,17 +391,28 @@ export const AIAssistant: React.FC = () => {
     } catch (error) {
       console.error(error);
       dispatch(addMessage({ sender: 'ai', text: 'Sorry, I encountered an error communicating with the server.' }));
+    } finally {
+      setIsSending(false);
     }
   };
 
   const handleDrop = (e: React.DragEvent) => {
     e.preventDefault();
+    setIsDragging(false);
     if (e.dataTransfer.files && e.dataTransfer.files[0]) {
       handleUpload(e.dataTransfer.files[0]);
     }
   };
 
-  const handleDragOver = (e: React.DragEvent) => e.preventDefault();
+  const handleDragOver = (e: React.DragEvent) => {
+    e.preventDefault();
+    if (!isDragging) setIsDragging(true);
+  };
+
+  const handleDragLeave = (e: React.DragEvent) => {
+    e.preventDefault();
+    setIsDragging(false);
+  };
 
   const handleFileChange = (e: React.ChangeEvent<HTMLInputElement>) => {
     if (e.target.files && e.target.files[0]) {
@@ -394,7 +429,7 @@ export const AIAssistant: React.FC = () => {
     dispatch(setBonusLoading({ key, loading: true }));
     dispatch(setBonusResult({ key: key as keyof typeof assistant.bonusResults, value: null }));
     try {
-      const res = await fetch(`http://localhost:8000/api/ai/${endpoint}`, {
+      const res = await apiFetch(`/api/ai/${endpoint}`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify(body),
@@ -423,10 +458,9 @@ export const AIAssistant: React.FC = () => {
     triggerBonus('rootCause', 'root-cause', { complaint_data: form });
 
   const handleDuplicate = async () => {
-    // Fetch existing complaints for comparison
     let existing: object[] = [];
     try {
-      const res = await fetch('http://localhost:8000/api/complaints');
+      const res = await apiFetch('/api/complaints');
       if (res.ok) existing = await res.json();
     } catch { /* ignore */ }
     triggerBonus('duplicate', 'duplicate-check', { complaint_data: form, existing_complaints: existing });
@@ -453,7 +487,7 @@ export const AIAssistant: React.FC = () => {
       key: 'completeness',
       label: 'Completeness Check',
       icon: <ClipboardList size={15} />,
-      color: '#4299e1',
+      color: '#27765e',
       onClick: handleCompleteness,
       result: assistant.bonusResults.completeness,
       Renderer: CompletenessResult,
@@ -462,7 +496,7 @@ export const AIAssistant: React.FC = () => {
       key: 'rootCause',
       label: 'Root Cause Analysis',
       icon: <Search size={15} />,
-      color: '#9f7aea',
+      color: '#346888',
       onClick: handleRootCause,
       result: assistant.bonusResults.rootCause,
       Renderer: RootCauseResult,
@@ -471,7 +505,7 @@ export const AIAssistant: React.FC = () => {
       key: 'duplicate',
       label: 'Duplicate Detection',
       icon: <Copy size={15} />,
-      color: '#ed8936',
+      color: '#b8702b',
       onClick: handleDuplicate,
       result: assistant.bonusResults.duplicate,
       Renderer: DuplicateResult,
@@ -480,7 +514,7 @@ export const AIAssistant: React.FC = () => {
       key: 'capa',
       label: 'CAPA Recommendation',
       icon: <FileSearch size={15} />,
-      color: '#48bb78',
+      color: '#2c7a5b',
       onClick: handleCAPA,
       result: assistant.bonusResults.capa,
       Renderer: CAPAResult,
@@ -489,7 +523,7 @@ export const AIAssistant: React.FC = () => {
       key: 'summary',
       label: 'Complaint Summary',
       icon: <FileText size={15} />,
-      color: '#38b2ac',
+      color: '#2d7a78',
       onClick: handleSummarize,
       result: assistant.bonusResults.summary,
       Renderer: SummaryResult,
@@ -498,7 +532,7 @@ export const AIAssistant: React.FC = () => {
       key: 'risk',
       label: 'Risk Classification',
       icon: <ShieldAlert size={15} />,
-      color: '#fc8181',
+      color: '#c2514b',
       onClick: handleRiskClassify,
       result: assistant.bonusResults.risk,
       Renderer: RiskResult,
@@ -509,10 +543,15 @@ export const AIAssistant: React.FC = () => {
     <div className="ai-assistant-container">
       <div className="ai-header">
         <div className="ai-title-wrapper">
-          <Sparkles className="ai-icon" size={20} color="#2b6cb0" />
-          <h2 className="ai-title">AI Complaint Intake Assistant</h2>
+          <span className="ai-icon-badge">
+            <Sparkles size={16} />
+          </span>
+          <div>
+            <h2 className="ai-title">AI Intake Assistant</h2>
+            <p className="ai-subtitle">Document extraction, triage &amp; conversational edits</p>
+          </div>
         </div>
-        <span className="ai-badge">BETA</span>
+        <span className="ai-badge">COPILOT</span>
       </div>
 
       <div className="ai-scroll-area">
@@ -524,37 +563,95 @@ export const AIAssistant: React.FC = () => {
           accept=".pdf,.docx,.txt,.eml"
         />
         <div
-          className="ai-upload-zone"
+          className={`ai-upload-zone ${isDragging ? 'is-dragging' : ''}`}
           onClick={() => fileInputRef.current?.click()}
           onDrop={handleDrop}
           onDragOver={handleDragOver}
+          onDragLeave={handleDragLeave}
+          role="button"
+          tabIndex={0}
+          onKeyDown={(e) => {
+            if (e.key === 'Enter' || e.key === ' ') {
+              e.preventDefault();
+              fileInputRef.current?.click();
+            }
+          }}
         >
-          <CloudUpload size={24} color="#718096" />
+          <span className="ai-upload-icon-wrap">
+            <CloudUpload size={22} />
+          </span>
           <p>
             Drag &amp; drop complaint document here<br />
-            or <span className="ai-link">click to browse</span>
+            or <span className="ai-link">click to browse files</span>
           </p>
         </div>
+
+        {uploadError && (
+          <div className="ai-upload-error" role="alert">
+            <AlertTriangle size={15} />
+            <span>{uploadError}</span>
+          </div>
+        )}
 
         <div className="ai-divider">
           <span>OR</span>
         </div>
 
-        <button
-          className="ai-btn-outline ai-paste-btn"
-          onClick={() => {
-            const text = prompt('Paste your complaint text here:');
-            if (text) handleUpload(text);
-          }}
-        >
-          <FileText size={16} /> Paste Complaint Text / Email
-        </button>
+        {!pasteOpen ? (
+          <button
+            type="button"
+            className="ai-btn-outline ai-paste-btn"
+            onClick={() => setPasteOpen(true)}
+          >
+            <FileText size={16} /> Paste Complaint Text / Email
+          </button>
+        ) : (
+          <div className="ai-paste-panel">
+            <div className="ai-paste-header">
+              <span>Paste complaint email or raw text</span>
+              <button
+                type="button"
+                className="ai-paste-close"
+                onClick={() => setPasteOpen(false)}
+                aria-label="Close paste panel"
+              >
+                <X size={14} />
+              </button>
+            </div>
+            <textarea
+              rows={4}
+              placeholder="Paste customer complaint email, batch number, product details, and issue description..."
+              value={pasteText}
+              onChange={(e) => setPasteText(e.target.value)}
+            />
+            <div className="ai-paste-actions">
+              <button
+                type="button"
+                className="ai-paste-cancel"
+                onClick={() => {
+                  setPasteOpen(false);
+                  setPasteText('');
+                }}
+              >
+                Cancel
+              </button>
+              <button
+                type="button"
+                className="ai-paste-submit"
+                disabled={!pasteText.trim()}
+                onClick={() => handleUpload(pasteText)}
+              >
+                <Sparkles size={14} /> Extract Details
+              </button>
+            </div>
+          </div>
+        )}
 
         <div className="ai-info-box">
           <Info size={16} className="ai-info-icon" />
           <div>
             <p>Supported formats: PDF, DOCX, TXT, EML</p>
-            <p className="ai-info-sub">Max file size: 10 MB</p>
+            <p className="ai-info-sub">Maximum file size: 10 MB · Human review required</p>
           </div>
         </div>
 
@@ -563,10 +660,12 @@ export const AIAssistant: React.FC = () => {
           <div className="ai-progress-section">
             <h3 className="ai-section-title">EXTRACTION PROGRESS</h3>
             <div className="ai-progress-bar-container">
-              <div
-                className={`ai-progress-bar${assistant.uploadStatus === 'error' ? ' ai-progress-bar--error' : ''}`}
-                style={{ width: `${assistant.extractionProgress}%` }}
-              />
+              <div className="ai-progress-track">
+                <div
+                  className={`ai-progress-fill${assistant.uploadStatus === 'error' ? ' ai-progress-fill--error' : ''}`}
+                  style={{ width: `${assistant.extractionProgress}%` }}
+                />
+              </div>
               <span className="ai-progress-text">{assistant.extractionProgress}%</span>
             </div>
             <p className="ai-progress-status">
@@ -608,6 +707,7 @@ export const AIAssistant: React.FC = () => {
         {/* ── AI Copilot Tools ───────────────────── */}
         <div className="copilot-section">
           <button
+            type="button"
             className="copilot-section-toggle"
             onClick={() => setCopilotOpen(!copilotOpen)}
           >
@@ -623,7 +723,8 @@ export const AIAssistant: React.FC = () => {
             <div className="copilot-body">
               {isFormEmpty && (
                 <p className="copilot-empty-notice">
-                  ℹ️ Upload a complaint or fill the form to enable AI Copilot tools.
+                  <Info size={15} />
+                  <span>Upload a complaint or fill the form to enable AI Copilot tools.</span>
                 </p>
               )}
 
@@ -632,6 +733,7 @@ export const AIAssistant: React.FC = () => {
                   const isLoading = !!assistant.bonusLoading[tool.key];
                   return (
                     <button
+                      type="button"
                       key={tool.key}
                       id={`copilot-btn-${tool.key}`}
                       className="copilot-tool-btn"
@@ -665,7 +767,7 @@ export const AIAssistant: React.FC = () => {
                     </div>
                     {isLoading ? (
                       <div className="copilot-loading-placeholder">
-                        <Loader2 size={20} className="copilot-spin" />
+                        <Loader2 size={18} className="copilot-spin" />
                         <span>Analyzing with AI…</span>
                       </div>
                     ) : result ? (
@@ -683,9 +785,9 @@ export const AIAssistant: React.FC = () => {
           <h3 className="ai-section-title">AI ASSISTANT</h3>
           <div className="ai-chat-bubble" style={{ marginBottom: '12px' }}>
             <div className="ai-bot-icon">
-              <Bot size={16} />
+              <Bot size={15} />
             </div>
-            <p>Upload a complaint document or paste text above. I will automatically extract the details and populate the form for you.</p>
+            <p>Upload a complaint document or paste text above. I will extract the details and populate the form for your review.</p>
           </div>
 
           {assistant.messages.map(msg => (
@@ -702,7 +804,7 @@ export const AIAssistant: React.FC = () => {
                 {/* Form-update badge — shown on AI messages that changed fields */}
                 {msg.updatedFields && Object.keys(msg.updatedFields).length > 0 && (
                   <div className="ai-form-update-badge">
-                    <span className="ai-form-update-icon">✏️</span>
+                    <Pencil size={12} />
                     <span>Form updated: {Object.keys(msg.updatedFields).map(f => FIELD_LABELS[f] ?? f).join(', ')}</span>
                   </div>
                 )}
@@ -718,16 +820,23 @@ export const AIAssistant: React.FC = () => {
         <div className="ai-input-wrapper">
           <input
             type="text"
-            placeholder="Ask me anything about this complaint..."
+            placeholder="Ask me anything or request a field update..."
             value={chatInput}
             onChange={e => setChatInput(e.target.value)}
             onKeyDown={e => e.key === 'Enter' && handleSendMessage()}
+            disabled={isSending}
           />
-          <button className="ai-send-btn" onClick={handleSendMessage}>
-            <Send size={16} />
+          <button
+            type="button"
+            className="ai-send-btn"
+            onClick={handleSendMessage}
+            disabled={!chatInput.trim() || isSending}
+            aria-label="Send message"
+          >
+            {isSending ? <Loader2 size={16} className="copilot-spin" /> : <Send size={16} />}
           </button>
         </div>
-        <p className="ai-disclaimer">AI responses may contain errors. Please verify information.</p>
+        <p className="ai-disclaimer">AI outputs are draft aids. Qualified personnel must verify all entries.</p>
       </div>
     </div>
   );

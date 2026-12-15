@@ -6,6 +6,16 @@ __pycache__/
 venv/
 env/
 .env
+.env.*
+!.env.example
+
+# Local application data and secrets
+*.db
+*.sqlite
+*.sqlite3
+backend/storage/
+storage/
+*.log
 
 # Node
 node_modules/

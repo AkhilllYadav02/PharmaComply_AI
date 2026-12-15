@@ -48,7 +48,7 @@ For full design requirements and milestone plans, see [PharmaComply_AI_Developme
 ### Implemented in Current Codebase
 - **Authentication & Role-Based Access Control (RBAC)**: Token-based session auth (`/api/auth/login`, `/api/auth/logout`, `/api/auth/me`) with backend role checks (`Administrator`, `Complaint Coordinator`, `Quality Assurance`, `Investigator`, `Read-only Auditor`) and audit event logging.
 - **IMAP Email Account Management & Sync**: Configure encrypted IMAP mailbox credentials, test connectivity, and sync incoming messages + attachments idempotently (`provider_message_id` and `Message-ID` deduplication) with thread grouping and raw `.eml` preservation.
-- **Complaint Inbox API**: List inbox messages filtered by processing status, inspect full message metadata and attachments, mark messages as non-complaint, or link messages to existing complaint cases.
+- **Complaint Inbox**: A basic responsive login and inbox list/detail UI, plus APIs to list messages, inspect metadata and attachments, mark messages as non-complaint, or link messages to a case ID.
 - **Automated Document & Text Extraction**: Upload `PDF`, `DOCX`, `TXT`, or `EML` files (up to 10 MB) or paste raw text; extracts structured complaint fields (`customerName`, `productName`, `productStrength`, `batchNumber`, `manufacturingDate`, `expiryDate`, `quantityAffected`, `complaintType`, `complaintDate`, `description`, `severity`, `priority`) via LangGraph + Groq (`llama-3.3-70b-versatile`).
 - **Conversational AI Assistant**: Interactive chat panel in the UI that understands current complaint form state and proposes structured field updates alongside conversational guidance.
 - **Complaint Intelligence Endpoints**:
@@ -61,10 +61,10 @@ For full design requirements and milestone plans, see [PharmaComply_AI_Developme
 - **Complaint Form & Dashboard UI**: React 19 single-page application for reviewing/editing extracted fields, interacting with the AI assistant, saving complaints, and viewing persisted complaints on the dashboard.
 
 ### Planned in Specification (MVP Phases)
-- Full Inbox, Investigation Workspace, CAPA Tracking, and Admin Settings UI pages in the React frontend.
-- Background asynchronous sync/AI workers using **Redis** + **Celery** (or equivalent) and **Alembic** database migrations.
+- Investigation Workspace, CAPA Tracking, and Admin Settings UI pages; the inbox UI does not yet configure mailboxes or provide all review actions.
+- Background asynchronous sync/AI workers using **Redis** + **Celery** (or equivalent) and complete versioned **Alembic** database migrations.
 - Outbound human-approved "Request Missing Information" email workflow, Gmail API / Microsoft Graph adapters, and OCR for scanned PDFs/images.
-- Dedicated automated test suite, AI evaluation benchmark, and Docker Compose setup.
+- Comprehensive automated tests, AI evaluation benchmark, and Docker Compose setup that runs the application as well as infrastructure services.
 
 ---
 
@@ -146,15 +146,20 @@ PharmaComply_AI/
 │   │   ├── orm.py            # SQLAlchemy models (Organization, User, Role, EmailAccount, IncomingMessage, etc.)
 │   │   └── schemas.py        # Pydantic request/response schemas
 │   ├── main.py               # FastAPI app entrypoint, CORS setup, local demo seeding
+│   ├── migrations/            # Initial migration scaffolding; not yet used at startup
+│   ├── tests/                 # Initial auth/inbox smoke tests
 │   └── requirements.txt      # Pinned Python dependencies
 ├── frontend/
 │   ├── src/
-│   │   ├── components/       # AIAssistant, ComplaintForm, Dashboard, Header, Layout, LeftPanel
+│   │   ├── components/       # Login, Inbox, AIAssistant, ComplaintForm, Dashboard, Header, Layout
 │   │   ├── store/            # Redux store, assistantSlice, formSlice
 │   │   ├── App.tsx           # Router & top-level layout
 │   │   └── main.tsx          # React entrypoint
 │   └── package.json
 ├── PharmaComply_AI_Development_Specification.txt
+├── docker-compose.yml         # Development Postgres and Redis services only
+├── .env.example
+├── LICENSE
 ├── .gitignore
 └── README.md
 ```
@@ -167,10 +172,23 @@ PharmaComply_AI/
 
 - **Node.js** v18+ (and `npm`)
 - **Python** 3.10+ (3.12 recommended)
-- **Groq API Key** from [Groq Console](https://console.groq.com/keys)
-- *(Optional for production-like DB)* **PostgreSQL**
+- **Groq API Key** from [Groq Console](https://console.groq.com/keys) *(needed only for AI endpoints)*
+- SQLite is used by default; PostgreSQL is optional
 
-### 1. Backend Setup
+### Quick Start with Docker Compose
+
+1. Copy `.env.example` to `.env` in the repository root and set strong values for `APP_SECRET_KEY`, `POSTGRES_PASSWORD`, and `GROQ_API_KEY`:
+   ```bash
+   cp .env.example .env
+   ```
+   > On a fresh deployment, set `SEED_DEMO_ADMIN=true` with a custom `DEMO_ADMIN_EMAIL` / `DEMO_ADMIN_PASSWORD` for initial bootstrap (or provision users directly), then set `SEED_DEMO_ADMIN=false`.
+2. Build and start PostgreSQL, Redis, FastAPI backend (with Alembic migrations), and Nginx-served React frontend:
+   ```bash
+   docker compose up --build -d
+   ```
+3. Open `http://localhost:3000` (API health check: `http://localhost:8000/health`).
+
+### 1. Backend Setup (Local Development)
 
 1. Navigate to the backend directory:
    ```bash
@@ -188,8 +206,16 @@ PharmaComply_AI/
    ```bash
    pip install -r requirements.txt
    ```
-   > **Note:** `backend/core/security.py` uses `cryptography.fernet.Fernet` to encrypt stored IMAP credentials. If `cryptography` is not already installed in your environment via transitive dependencies, install it with `pip install cryptography`.
-4. Create `backend/.env` with your environment variables (see [Environment Variables](#environment-variables)).
+4. Copy the example environment file into the backend directory:
+   ```powershell
+   # PowerShell, while in backend/
+   Copy-Item ..\.env.example .env
+   ```
+   ```bash
+   # macOS / Linux, while in backend/
+   cp ../.env.example .env
+   ```
+   Replace `APP_SECRET_KEY` with a long random value and add a Groq API key if you want AI features.
 5. Start the FastAPI server:
    ```bash
    python main.py
@@ -199,9 +225,9 @@ PharmaComply_AI/
    - API base URL: `http://localhost:8000`
    - Interactive Swagger docs: `http://localhost:8000/docs`
 
-   On startup, `main.py` initializes database tables and seeds a local demo organization (`Local PharmaComply Organization`), the 5 RBAC roles, and a local administrator account:
+   On startup, `main.py` creates missing tables and seeds a local demo organization, the 5 roles, and a local administrator account:
    - **Email**: `admin@pharmacomply.local`
-   - **Password**: `ChangeMe123!` *(local development only — change immediately in any shared or deployed environment)*
+   - **Password**: `ChangeMe123!` *(local demo only; this project has no password-change or production user-provisioning flow yet. Never expose this account on a network or use it for deployment.)*
 
 ### 2. Frontend Setup
 
@@ -218,7 +244,15 @@ PharmaComply_AI/
    npm run dev
    ```
    - Frontend URL: `http://localhost:5173`
-   - Useful scripts: `npm run build` (TypeScript check + production build), `npm run lint` (`oxlint`).
+   - Useful scripts: `npm run build` (TypeScript check + production build), `npm run lint` (`oxlint`; native platform bindings may need reinstalling if unavailable).
+
+### Backend tests
+
+From `backend/`, install dependencies and run:
+```bash
+python -m pytest
+```
+The current tests are a small smoke-test suite, not comprehensive workflow or security coverage.
 
 ---
 
@@ -228,16 +262,15 @@ Create `backend/.env` (never commit `.env` files or real credentials):
 
 | Variable | Required | Default | Description |
 | --- | --- | --- | --- |
-| `GROQ_API_KEY` | **Yes** | — | API key for Groq LLM inference (`llama-3.3-70b-versatile`). |
-| `APP_SECRET_KEY` | Recommended | `development-only-secret-change-me` | Secret used to derive the Fernet encryption key for IMAP mailbox credentials. **Must be set to a strong random secret in non-dev environments.** |
+| `GROQ_API_KEY` | For AI features | — | API key for Groq LLM inference (`llama-3.3-70b-versatile`). The application can start without it, but AI endpoints require it. |
+| `APP_SECRET_KEY` | **Yes in prod** | `development-only-secret-change-me` | Secret used to derive the Fernet encryption key for IMAP mailbox credentials. Raises on startup if left at default when `APP_ENV=production`. |
+| `APP_ENV` | No | `development` | `development` or `production`. Controls secret validation, `uvicorn` reload, and default demo admin seeding. |
 | `DATABASE_URL` | No | `sqlite:///./pharmacomply.db` | SQLAlchemy connection string. Example for PostgreSQL: `postgresql+psycopg2://user:password@localhost:5432/pharmacomply` |
+| `CORS_ORIGINS` | No | `http://localhost:5173,http://127.0.0.1:5173,http://localhost:3000` | Comma-separated list of allowed frontend origins. |
+| `SEED_DEMO_ADMIN` | No | `true` (dev) / `false` (prod) | Whether to create the initial admin account (`DEMO_ADMIN_EMAIL` / `DEMO_ADMIN_PASSWORD`) on startup. |
+| `VITE_API_BASE_URL` | Frontend | `http://localhost:8000` | Backend base URL for the React app (`""` when served behind Nginx `/api` proxy). |
 
-Example `backend/.env`:
-```env
-GROQ_API_KEY=your_groq_api_key_here
-APP_SECRET_KEY=replace_with_a_long_random_secret
-DATABASE_URL=sqlite:///./pharmacomply.db
-```
+See [`.env.example`](./.env.example) and [`frontend/.env.example`](./frontend/.env.example) for ready-to-copy templates. Never commit `.env`.
 
 ---
 
@@ -312,22 +345,23 @@ Interactive OpenAPI documentation is available at `http://localhost:8000/docs` w
 
 ## Screenshots & Demo
 
-Demo screenshots and walkthrough media are not yet committed to the repository. As UI modules (Inbox, Investigation Workspace, CAPA Tracking, and Dashboard) are completed, screenshots will be added under `docs/screenshots/`.
+Demo screenshots and walkthrough media are not yet committed. The current interface includes the login screen, basic inbox list/detail, manual complaint form, AI assistant, and complaints dashboard. Investigation Workspace and CAPA Tracking screens are not implemented.
 
 ---
 
 ## Testing & AI Evaluation
 
-Automated backend/frontend test suites and AI evaluation benchmarks are specified in Section 14 of [PharmaComply_AI_Development_Specification.txt](./PharmaComply_AI_Development_Specification.txt) and are planned for upcoming milestones.
+The repository includes a small backend authentication/inbox smoke-test suite. Broader backend coverage and AI evaluation benchmarks specified in Section 14 of [PharmaComply_AI_Development_Specification.txt](./PharmaComply_AI_Development_Specification.txt) remain planned.
 
 Planned test coverage includes:
 - **Backend tests**: API validation, RBAC enforcement, plain-text/HTML/multipart email parsing, attachment validation, IMAP sync idempotency, case lifecycle transitions, and audit logging.
 - **AI evaluation**: Field-level extraction accuracy, classification precision/recall, completeness consistency, duplicate detection recall/precision, hallucination review, and prompt-injection resistance using synthetic (non-PHI/non-PII) fixtures.
 
-In the meantime, you can verify the frontend build and linter locally:
+Run the backend smoke tests from `backend/` and verify the frontend build locally:
 ```bash
-cd frontend
-npm run lint
+cd backend
+python -m pytest
+cd ../frontend
 npm run build
 ```
 
@@ -348,10 +382,11 @@ npm run build
 
 - **Not a Validated QMS / Pharmacovigilance System**: Does not provide out-of-the-box regulatory compliance (e.g., FDA 21 CFR Part 11, EU Annex 11, GxP validation).
 - **LLM Accuracy & Determinism**: AI extraction, root-cause hypotheses, risk scores, and CAPA drafts can omit details or produce plausible inaccuracies; human verification against source documents is mandatory.
-- **Frontend Coverage**: Currently, the React UI covers the manual complaint intake form, conversational AI assistant, and complaints dashboard. Login, Inbox, Investigation, and CAPA management UI views are currently backend/spec-stage and not yet wired into the frontend.
-- **Synchronous Processing & Auth Gaps on Legacy Endpoints**: Long-running LLM calls and IMAP sync currently run in HTTP request handlers rather than a Redis/Celery background queue, and `/api/extract`, `/api/chat`, `/api/complaints`, and `/api/ai/*` routes are not yet gated behind `get_current_user`.
-- **Schema Management**: Tables are currently created via `Base.metadata.create_all()` on startup rather than Alembic versioned migrations.
+- **Frontend Coverage**: Login, Complaint Intake & AI Assistant, Saved Complaints Dashboard, and Complaint Inbox list/detail screens are present. Mailbox setup, complete inbox triage actions, investigation, CAPA management, and user administration UI pages remain planned.
+- **Synchronous Processing**: Long-running LLM calls and IMAP sync currently run in HTTP request handlers rather than a Redis/Celery background queue.
+- **Schema Management**: Alembic migrations (`backend/migrations/`) run automatically in the Docker container (`alembic upgrade head`); local dev also runs `Base.metadata.create_all()` on startup.
 - **IMAP Sync Scope**: Sync currently reads up to the latest 50 UIDs from `INBOX` on manual trigger (`POST /api/email-accounts/{id}/sync`); scheduled background polling is not yet active.
+- **Production Operations**: Ensure HTTPS termination (reverse proxy/TLS), strong secrets, `APP_ENV=production`, and disabled demo seeding before exposing externally. Do not use with unapproved real patient/customer data without organizational security and regulatory review.
 - **OCR Not Yet Included**: Scanned image-only PDFs and image attachments are not OCR-parsed yet.
 
 ---
@@ -362,7 +397,7 @@ npm run build
 2. **Phase 2 — Complaint Inbox**: Background IMAP polling worker (Redis/Celery), unified inbox UI, message detail & attachment preview, and retry handling.
 3. **Phase 3 — AI Intake**: Connect inbox ingestion to the LangGraph extraction/classification/completeness pipeline with safety-signal escalation queues.
 4. **Phase 4 — Complaint Intelligence**: Investigation workspace, human-approved root cause & CAPA tracking, historical RAG retrieval, and QMS reporting.
-5. **Phase 5 — Hardening & Release**: Automated pytest + AI evaluation suites, Docker Compose, synthetic fixtures, and `LICENSE` / `CONTRIBUTING.md` additions.
+5. **Phase 5 — Hardening & Release**: Expand automated pytest + AI evaluation suites, provide full application Docker Compose, add synthetic fixtures, and complete security/deployment review.
 
 ---
 
@@ -381,4 +416,4 @@ Contributions are welcome! To contribute to PharmaComply AI:
 
 ## License
 
-This project is open-source software licensed under the **MIT License**. See the specification and repository metadata for license terms.
+This project is licensed under the **MIT License**. See [LICENSE](./LICENSE) for the license text.

@@ -478,7 +478,11 @@ def link_message_to_case(
 # ─────────────────────────────────────────────
 
 @router.post("/extract")
-async def extract_complaint(file: UploadFile = File(None), text: str = Form(None)):
+async def extract_complaint(
+    file: UploadFile = File(None),
+    text: str = Form(None),
+    user: User = Depends(get_current_user),
+):
     """
     Extracts complaint details from an uploaded file (PDF, DOCX, TXT, EML)
     or raw pasted text.
@@ -561,7 +565,10 @@ async def extract_complaint(file: UploadFile = File(None), text: str = Form(None
 
 
 @router.post("/chat")
-async def chat_with_assistant(request: ChatRequest):
+async def chat_with_assistant(
+    request: ChatRequest,
+    user: User = Depends(get_current_user),
+):
     """
     Handles follow-up chat messages about the complaint.
     Always returns JSON: { "response": str, "updates": dict }
@@ -635,19 +642,28 @@ Example — user says "set the batch number to ABC-999":
 
 
 @router.post("/complaints", response_model=ComplaintResponse)
-def create_complaint(complaint: ComplaintCreate, db: Session = Depends(get_db)):
+def create_complaint(
+    complaint: ComplaintCreate,
+    user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
     """
     Saves a reviewed complaint to the database.
     """
     db_complaint = Complaint(**complaint.model_dump())
     db.add(db_complaint)
+    db.flush()
+    _audit(db, user, "create_complaint", "Complaint", str(db_complaint.id))
     db.commit()
     db.refresh(db_complaint)
     return db_complaint
 
 
 @router.get("/complaints", response_model=List[ComplaintResponse])
-def get_complaints(db: Session = Depends(get_db)):
+def get_complaints(
+    user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
     """
     Returns all saved complaints from the database.
     Used by the duplicate detection feature.
@@ -660,7 +676,10 @@ def get_complaints(db: Session = Depends(get_db)):
 # ─────────────────────────────────────────────
 
 @router.post("/ai/completeness-check")
-async def completeness_check(request: ComplaintDataRequest):
+async def completeness_check(
+    request: ComplaintDataRequest,
+    user: User = Depends(get_current_user),
+):
     """
     Bonus: Checks complaint form completeness.
     Returns per-field status and an overall score (0-100).
@@ -686,7 +705,10 @@ async def completeness_check(request: ComplaintDataRequest):
 
 
 @router.post("/ai/root-cause")
-async def root_cause_analysis(request: ComplaintDataRequest):
+async def root_cause_analysis(
+    request: ComplaintDataRequest,
+    user: User = Depends(get_current_user),
+):
     """
     Bonus: Recommends probable root causes for the complaint.
     """
@@ -711,7 +733,10 @@ async def root_cause_analysis(request: ComplaintDataRequest):
 
 
 @router.post("/ai/duplicate-check")
-async def duplicate_check(request: DuplicateCheckRequest):
+async def duplicate_check(
+    request: DuplicateCheckRequest,
+    user: User = Depends(get_current_user),
+):
     """
     Bonus: Checks if the current complaint is a duplicate of an existing one.
     """
@@ -737,7 +762,10 @@ async def duplicate_check(request: DuplicateCheckRequest):
 
 
 @router.post("/ai/capa")
-async def capa_recommendation(request: CAPARequest):
+async def capa_recommendation(
+    request: CAPARequest,
+    user: User = Depends(get_current_user),
+):
     """
     Bonus: Generates CAPA (Corrective and Preventive Action) recommendations.
     """
@@ -762,7 +790,10 @@ async def capa_recommendation(request: CAPARequest):
 
 
 @router.post("/ai/summarize")
-async def summarize(request: ComplaintDataRequest):
+async def summarize(
+    request: ComplaintDataRequest,
+    user: User = Depends(get_current_user),
+):
     """
     Bonus: Generates a professional QMS-style complaint summary.
     """
@@ -787,7 +818,10 @@ async def summarize(request: ComplaintDataRequest):
 
 
 @router.post("/ai/risk-classify")
-async def risk_classify(request: ComplaintDataRequest):
+async def risk_classify(
+    request: ComplaintDataRequest,
+    user: User = Depends(get_current_user),
+):
     """
     Bonus: Performs detailed AI risk classification with multi-dimensional scoring.
     """

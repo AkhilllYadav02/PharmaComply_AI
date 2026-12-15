@@ -6,14 +6,18 @@ import { Header } from './components/Header';
 import { Dashboard } from './components/Dashboard';
 import { Login } from './components/Login';
 import { Inbox } from './components/Inbox';
+import { Landing } from './components/Landing';
+import { TOKEN_STORAGE_KEY } from './lib/api';
 
 function App() {
-  const isAuthenticated = Boolean(localStorage.getItem('pharmacomply_token'));
+  const isAuthenticated = Boolean(localStorage.getItem(TOKEN_STORAGE_KEY));
   if (!isAuthenticated) {
     return (
       <Router>
         <Routes>
-          <Route path="*" element={<Login />} />
+          <Route path="/" element={<Landing />} />
+          <Route path="/login" element={<Login />} />
+          <Route path="*" element={<Landing />} />
         </Routes>
       </Router>
     );
