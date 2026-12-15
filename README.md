@@ -1,6 +1,6 @@
 # PharmaComply AI
 
-**An open-source, AI-powered pharmaceutical customer complaint management system** built by **BlockaBits Technologies Private Limited**.
+**An open-source, AI-powered pharmaceutical customer complaint management system.**
 
 PharmaComply AI streamlines pharmaceutical complaint intake, structured data extraction, triage, completeness checks, duplicate detection, root-cause hypothesis generation, CAPA draft recommendations, and QMS-style reporting using LLMs and agentic workflows—while keeping authorized human reviewers in control of all quality, safety, and regulatory decisions.
 
